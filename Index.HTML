@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#18181b">
+    <title>Grok — by xAI</title>
+    
+    <!-- PWA Manifest (for installable app) -->
+    <link rel="manifest" href="data:application/manifest+json,{
+        &quot;name&quot;:&quot;Grok&quot;,
+        &quot;short_name&quot;:&quot;Grok&quot;,
+        &quot;start_url&quot;:&quot;.&quot;,
+        &quot;display&quot;:&quot;standalone&quot;,
+        &quot;background_color&quot;:&quot;#18181b&quot;,
+        &quot;theme_color&quot;:&quot;#18181b&quot;,
+        &quot;icons&quot;:[{&quot;src&quot;:&quot;https://grok.x.ai/favicon.ico&quot;,&quot;sizes&quot;:&quot;192x192&quot;,&quot;type&quot;:&quot;image/x-icon&quot;},{&quot;src&quot;:&quot;https://grok.x.ai/favicon.ico&quot;,&quot;sizes&quot;:&quot;512x512&quot;,&quot;type&quot;:&quot;image/x-icon&quot;}]
+    }">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
+    <style>
+        body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .chat-container { max-width: 740px; margin: 0 auto; }
+        .user-bubble { background-color: #2563eb; color: white; }
+        .ai-bubble { background-color: #27272a; }
+        .message { max-width: 88%; }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-200 min-h-screen flex flex-col">
+    <!-- Top Bar - Grok style -->
+    <nav class="h-14 border-b border-zinc-800 bg-zinc-950 flex items-center px-6 z-50">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-white rounded-full flex items-center justify-center text-black font-bold text-2xl">G</div>
+            <div class="font-semibold text-2xl">Grok</div>
+        </div>
+        <div class="ml-auto flex items-center gap-5 text-sm">
+            <button onclick="showApiModal()" class="flex items-center gap-2 hover:text-white transition-colors" id="api-btn">
+                <i class="fas fa-key"></i>
+                <span id="api-status" class="text-xs px-2 py-0.5 rounded bg-zinc-800">Key needed</span>
+            </button>
+            <button onclick="installApp()" id="install-btn" class="hidden flex items-center gap-2 hover:text-white transition-colors">
+                <i class="fas fa-download"></i>
+                <span class="hidden md:inline">Install app</span>
+            </button>
+            <div onclick="toggleProfile()" class="flex items-center gap-3 cursor-pointer">
+                <div class="w-7 h-7 bg-blue-600 rounded-full flex items-center justify-center text-xs font-bold">H</div>
+                <div class="text-sm font-medium">Hayden</div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="flex flex-1 overflow-hidden">
+        <!-- Simple Sidebar -->
+        <div class="w-72 bg-zinc-900 border-r border-zinc-800 flex flex-col">
+            <div class="p-4">
+                <button onclick="newChat()" class="w-full flex items-center justify-center gap-3 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-sm font-medium">
+                    <i class="fas fa-plus"></i> New chat
+                </button>
+            </div>
+            
+            <div class="px-4 text-xs text-zinc-500 mb-2">Your chats</div>
+            <div id="chat-history" class="flex-1 overflow-y-auto px-3 text-sm"></div>
+            
+            <div class="p-4 border-t border-zinc-800 text-xs text-zinc-500">
+                Your personal Grok • Indian Trail, NC
+            </div>
+        </div>
+
+        <!-- Main Chat -->
+        <div class="flex-1 flex flex-col">
+            <div class="h-12 border-b border-zinc-800 flex items-center px-6 text-sm font-medium">
+                <div id="current-chat-title">New conversation</div>
+                <button onclick="regenerateLast()" class="ml-auto text-zinc-400 hover:text-white text-xs flex items-center gap-1">
+                    <i class="fas fa-arrows-rotate"></i> Regenerate
+                </button>
+            </div>
+            
+            <div id="messages" class="flex-1 overflow-y-auto p-8 space-y-8 chat-container"></div>
+            
+            <div class="p-6 bg-zinc-950 border-t border-zinc-800">
+                <div class="chat-container">
+                    <div class="relative">
+                        <textarea id="input" rows="1" class="w-full bg-zinc-900 border border-zinc-700 focus:border-blue-500 rounded-3xl px-6 py-4 text-base resize-y focus:outline-none min-h-[54px]" placeholder="Message Grok..."></textarea>
+                        <div class="absolute right-4 bottom-3 flex items-center gap-2">
+                            <button onclick="startVoiceInput()" class="w-9 h-9 flex items-center justify-center text-zinc-400 hover:text-white rounded-2xl">
+                                <i class="fas fa-microphone"></i>
+                            </button>
+                            <button onclick="sendMessage()" class="bg-blue-600 hover:bg-blue-700 w-9 h-9 rounded-2xl flex items-center justify-center text-white">
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="text-center text-[10px] text-zinc-500 mt-4">Grok can make mistakes. Always double-check important info.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- API Modal -->
+    <div id="api-modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-50">
+        <div class="bg-zinc-900 w-full max-w-md rounded-3xl p-8">
+            <div class="flex justify-between mb-6">
+                <div class="text-xl font-semibold">Your private API key</div>
+                <button onclick="hideApiModal()" class="text-3xl">×</button>
+            </div>
+            <div class="mb-6 text-sm text-zinc-400">Saved only on your device. Never shared.</div>
+            
+            <select id="provider" class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-4 mb-4">
+                <option value="groq">Groq (fastest • free tier)</option>
+                <option value="xai">xAI Grok-4</option>
+            </select>
+            
+            <input id="api-key" type="password" placeholder="sk-..." class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-4 mb-6">
+            
+            <button onclick="saveApiSettings()" class="w-full py-4 bg-blue-600 hover:bg-blue-700 rounded-2xl font-medium">Save key securely</button>
+            
+            <a href="https://console.groq.com/keys" target="_blank" class="mt-6 block text-center text-blue-400 hover:underline text-sm">
+                Get free Groq key in 30 seconds →
+            </a>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-zinc-800 text-white px-8 py-4 rounded-3xl text-sm shadow-2xl flex items-center gap-3">
+        <i class="fas fa-check text-emerald-400"></i>
+        <span id="toast-text"></span>
+    </div>
+
+    <script>
+        let chats = JSON.parse(localStorage.getItem('grokChats') || '[]');
+        let currentChatId = chats.length ? chats[0].id : null;
+        let messages = [];
+        let apiKey = localStorage.getItem('grokApiKey') || '';
+        let provider = localStorage.getItem('grokProvider') || 'groq';
+        let lastUserMessage = '';
+
+        function saveChats() { localStorage.setItem('grokChats', JSON.stringify(chats)); }
+
+        function newChat() {
+            const chat = {id: Date.now().toString(), title: 'New conversation', messages: []};
+            chats.unshift(chat);
+            currentChatId = chat.id;
+            messages = [];
+            saveChats();
+            renderHistory();
+            loadCurrentChat();
+            showToast('New chat started');
+        }
+
+        function loadCurrentChat() {
+            const chat = chats.find(c => c.id === currentChatId);
+            if (!chat) return;
+            messages = chat.messages;
+            document.getElementById('current-chat-title').textContent = chat.title;
+            renderMessages();
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('chat-history');
+            container.innerHTML = '';
+            chats.forEach(chat => {
+                const active = chat.id === currentChatId ? 'bg-zinc-800' : 'hover:bg-zinc-800';
+                const div = document.createElement('div');
+                div.className = `px-4 py-3 rounded-2xl cursor-pointer flex justify-between items-center text-sm transition-colors ${active}`;
+                div.innerHTML = `
+                    <span class="truncate flex-1">${chat.title}</span>
+                    <button onclick="event.stopImmediatePropagation(); deleteChat('${chat.id}')" class="text-red-400 hover:text-red-500 text-xs"><i class="fas fa-trash"></i></button>
+                `;
+                div.onclick = () => { currentChatId = chat.id; loadCurrentChat(); renderHistory(); };
+                container.appendChild(div);
+            });
+        }
+
+        function deleteChat(id) {
+            if (confirm('Delete this chat?')) {
+                chats = chats.filter(c => c.id !== id);
+                saveChats();
+                if (currentChatId === id) newChat();
+                else renderHistory();
+            }
+        }
+
+        function renderMessages() {
+            const container = document.getElementById('messages');
+            container.innerHTML = `
+                <div class="text-center py-20">
+                    <div class="w-20 h-20 mx-auto bg-white text-black rounded-3xl flex items-center justify-center text-6xl mb-6">G</div>
+                    <div class="text-3xl font-medium">Hi Hayden 👋</div>
+                    <div class="mt-3 text-zinc-400">I'm Grok. What can I help with today?</div>
+                </div>
+            `;
+            messages.forEach((msg, i) => {
+                const div = document.createElement('div');
+                div.className = `flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} message`;
+                if (msg.role === 'user') {
+                    div.innerHTML = `<div class="user-bubble px-6 py-4 rounded-3xl rounded-tr-none">${msg.content}</div>`;
+                } else {
+                    div.innerHTML = `
+                        <div class="flex gap-4">
+                            <div class="w-8 h-8 bg-white text-black rounded-3xl flex items-center justify-center flex-shrink-0 text-2xl font-bold">G</div>
+                            <div class="ai-bubble px-6 py-4 rounded-3xl rounded-tl-none prose prose-invert max-w-prose">
+                                ${marked.parse(msg.content)}
+                                <div class="mt-4 flex gap-4 text-xs text-zinc-400">
+                                    <button onclick="copyMessage(${i})" class="hover:text-white"><i class="fas fa-copy"></i> Copy</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+                container.appendChild(div);
+            });
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function copyMessage(i) {
+            navigator.clipboard.writeText(messages[i].content);
+            showToast('Copied to clipboard');
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('input');
+            const text = input.value.trim();
+            if (!text || !currentChatId) return;
+            if (!apiKey) { showApiModal(); return; }
+
+            const chat = chats.find(c => c.id === currentChatId);
+            chat.messages.push({role: 'user', content: text});
+            messages.push({role: 'user', content: text});
+            lastUserMessage = text;
+            input.value = '';
+            renderMessages();
+            saveChats();
+
+            const typingDiv = document.createElement('div');
+            typingDiv.id = 'typing';
+            typingDiv.className = 'flex justify-start message';
+            typingDiv.innerHTML = `
+                <div class="flex gap-4">
+                    <div class="w-8 h-8 bg-white text-black rounded-3xl flex items-center justify-center flex-shrink-0 text-2xl font-bold">G</div>
+                    <div class="ai-bubble px-6 py-4 rounded-3xl">thinking...</div>
+                </div>
+            `;
+            document.getElementById('messages').appendChild(typingDiv);
+            document.getElementById('messages').scrollTop = 999999;
+
+            try {
+                const base = provider === 'groq' ? 'https://api.groq.com/openai/v1' : 'https://api.x.ai/v1';
+                const model = provider === 'groq' ? 'llama-3.3-70b-versatile' : 'grok-4';
+                
+                const res = await fetch(`${base}/chat/completions`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}`},
+                    body: JSON.stringify({model, messages, stream: true})
+                });
+
+                if (!res.ok) throw new Error('Check your API key');
+
+                typingDiv.remove();
+
+                const aiMsg = {role: 'assistant', content: ''};
+                messages.push(aiMsg);
+                chat.messages.push(aiMsg);
+                saveChats();
+
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const {value, done} = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, {stream: true});
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop() || '';
+                    for (const line of lines) {
+                        if (line.startsWith('data: ') && line !== 'data: [DONE]') {
+                            try {
+                                const json = JSON.parse(line.slice(6));
+                                const delta = json.choices[0]?.delta?.content || '';
+                                aiMsg.content += delta;
+                                renderMessages();
+                            } catch(e){}
+                        }
+                    }
+                }
+            } catch (e) {
+                typingDiv.innerHTML = `<div class="flex gap-4"><div class="w-8 h-8 bg-white text-black rounded-3xl flex items-center justify-center flex-shrink-0 text-2xl font-bold">G</div><div class="ai-bubble px-6 py-4 rounded-3xl text-red-400">Error: ${e.message}</div></div>`;
+            }
+        }
+
+        function regenerateLast() {
+            if (messages.length < 1 || messages[messages.length-1].role === 'user') return;
+            messages.pop();
+            const chat = chats.find(c => c.id === currentChatId);
+            chat.messages.pop();
+            renderMessages();
+            sendMessage();
+        }
+
+        function startVoiceInput() {
+            if (!('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+                showToast('Voice input not supported on this browser');
+                return;
+            }
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'en-US';
+            recognition.onresult = (e) => {
+                document.getElementById('input').value = e.results[0][0].transcript;
+                sendMessage();
+            };
+            recognition.start();
+            showToast('Listening... speak now');
+        }
+
+        function showApiModal() {
+            document.getElementById('api-modal').classList.remove('hidden');
+            document.getElementById('api-modal').classList.add('flex');
+            document.getElementById('api-key').value = apiKey;
+            document.getElementById('provider').value = provider;
+        }
+
+        function hideApiModal() {
+            document.getElementById('api-modal').classList.add('hidden');
+            document.getElementById('api-modal').classList.remove('flex');
+        }
+
+        function saveApiSettings() {
+            apiKey = document.getElementById('api-key').value.trim();
+            provider = document.getElementById('provider').value;
+            localStorage.setItem('grokApiKey', apiKey);
+            localStorage.setItem('grokProvider', provider);
+            hideApiModal();
+            updateApiStatus();
+            showToast('✅ Your key is saved securely');
+        }
+
+        function updateApiStatus() {
+            const statusEl = document.getElementById('api-status');
+            if (apiKey) {
+                statusEl.textContent = 'Connected';
+                statusEl.className = 'text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400';
+            } else {
+                statusEl.textContent = 'Key needed';
+                statusEl.className = 'text-xs px-2 py-0.5 rounded bg-zinc-800 text-amber-400';
+            }
+        }
+
+        function toggleProfile() { showToast('Signed in as Hayden from Indian Trail, NC'); }
+
+        function showToast(text) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-text').innerHTML = text;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2800);
+        }
+
+        // PWA Install
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            deferredPrompt = e;
+            document.getElementById('install-btn').classList.remove('hidden');
+        });
+
+        function installApp() {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                deferredPrompt.userChoice.then(() => { deferredPrompt = null; });
+            } else {
+                showToast('Install from browser menu (Chrome: ⋮ → Install app)');
+            }
+        }
+
+        // Keyboard
+        document.getElementById('input').addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        // Init
+        window.onload = () => {
+            if (chats.length === 0) newChat();
+            else loadCurrentChat();
+            renderHistory();
+            updateApiStatus();
+            
+            if (!apiKey) setTimeout(() => showApiModal(), 600);
+            
+            showToast('Better Grok loaded • tap microphone for voice');
+        };
+    </script>
+</body>
+</html>
